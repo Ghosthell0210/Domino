@@ -9,6 +9,7 @@ import org.json.JSONObject
 data class SavedSession(
     val timeline: List<GameRoundState>,
     val timelineIndex: Int,
+    val baseScore: SessionScore,
     val sessionScore: SessionScore,
     val seedCounter: Int
 )
@@ -83,6 +84,9 @@ class GameStorage(context: Context) {
                 put("timeline", timelineJson)
                 put("timelineIndex", session.timelineIndex)
                 put("seedCounter", session.seedCounter)
+                put("baseScoreNs", session.baseScore.ns)
+                put("baseScoreEw", session.baseScore.ew)
+                put("baseHandsPlayed", session.baseScore.handsPlayed)
                 put("scoreNs", session.sessionScore.ns)
                 put("scoreEw", session.sessionScore.ew)
                 put("handsPlayed", session.sessionScore.handsPlayed)
@@ -102,14 +106,34 @@ class GameStorage(context: Context) {
             if (timeline.isEmpty()) return null
             val idx = root.optInt("timelineIndex", timeline.lastIndex)
                 .coerceIn(0, timeline.lastIndex)
+            val loadedScore = SessionScore(
+                ns = root.optInt("scoreNs", 0),
+                ew = root.optInt("scoreEw", 0),
+                handsPlayed = root.optInt("handsPlayed", 0)
+            )
+            val loadedBaseScore = if (root.has("baseScoreNs") && root.has("baseScoreEw")) {
+                SessionScore(
+                    ns = root.optInt("baseScoreNs", 0),
+                    ew = root.optInt("baseScoreEw", 0),
+                    handsPlayed = root.optInt("baseHandsPlayed", 0)
+                )
+            } else {
+                val activeOutcome = timeline[idx].outcome
+                if (activeOutcome != null) {
+                    SessionScore(
+                        ns = (loadedScore.ns - if (activeOutcome.winningTeam == Team.NS) activeOutcome.pointsAwarded else 0).coerceAtLeast(0),
+                        ew = (loadedScore.ew - if (activeOutcome.winningTeam == Team.EW) activeOutcome.pointsAwarded else 0).coerceAtLeast(0),
+                        handsPlayed = (loadedScore.handsPlayed - 1).coerceAtLeast(0)
+                    )
+                } else {
+                    loadedScore
+                }
+            }
             SavedSession(
                 timeline = timeline,
                 timelineIndex = idx,
-                sessionScore = SessionScore(
-                    ns = root.optInt("scoreNs", 0),
-                    ew = root.optInt("scoreEw", 0),
-                    handsPlayed = root.optInt("handsPlayed", 0)
-                ),
+                baseScore = loadedBaseScore,
+                sessionScore = loadedScore,
                 seedCounter = root.optInt("seedCounter", 1042)
             )
         } catch (e: Exception) {
@@ -284,13 +308,13 @@ class GameStorage(context: Context) {
                 seat = safeEnum(r.getString("seat"), Seat.SOUTH),
                 isPlay = r.getBoolean("isPlay"),
                 tile = r.optJSONObject("tile")?.let { decodeTile(it) },
-                side = if (r.has("side")) safeEnum(r.getString("side"), PlaySide.INITIAL) else null,
-                boardLeftBefore = if (r.has("blb")) r.getInt("blb") else null,
-                boardRightBefore = if (r.has("brb")) r.getInt("brb") else null,
-                boardLeftAfter = if (r.has("bla")) r.getInt("bla") else null,
-                boardRightAfter = if (r.has("bra")) r.getInt("bra") else null,
-                passedOnLeft = if (r.has("pol")) r.getInt("pol") else null,
-                passedOnRight = if (r.has("por")) r.getInt("por") else null,
+                side = if (!r.isNull("side")) safeEnum(r.getString("side"), PlaySide.INITIAL) else null,
+                boardLeftBefore = if (!r.isNull("blb")) r.getInt("blb") else null,
+                boardRightBefore = if (!r.isNull("brb")) r.getInt("brb") else null,
+                boardLeftAfter = if (!r.isNull("bla")) r.getInt("bla") else null,
+                boardRightAfter = if (!r.isNull("bra")) r.getInt("bra") else null,
+                passedOnLeft = if (!r.isNull("pol")) r.getInt("pol") else null,
+                passedOnRight = if (!r.isNull("por")) r.getInt("por") else null,
                 bonusTriggered = r.optJSONObject("bonus")?.let { decodeBonus(it) }
             )
         }
@@ -334,8 +358,8 @@ class GameStorage(context: Context) {
             rules = rules,
             hands = hands,
             board = board,
-            leftEnd = if (o.has("leftEnd")) o.getInt("leftEnd") else null,
-            rightEnd = if (o.has("rightEnd")) o.getInt("rightEnd") else null,
+            leftEnd = if (!o.isNull("leftEnd")) o.getInt("leftEnd") else null,
+            rightEnd = if (!o.isNull("rightEnd")) o.getInt("rightEnd") else null,
             currentTurn = safeEnum(o.getString("currentTurn"), Seat.SOUTH),
             consecutivePasses = o.getInt("consecutivePasses"),
             history = history,

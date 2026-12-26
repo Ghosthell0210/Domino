@@ -223,8 +223,11 @@ object DominoRules {
         var winningTeam = lastActor.team
 
         if (reason == EndReason.TRANCA) {
-            winnerSeat = Seat.ORDER.minByOrNull { pipsBySeat[it] ?: 0 } ?: Seat.SOUTH
             winningTeam = if (nsPips <= ewPips) Team.NS else Team.EW
+            winnerSeat = Seat.ORDER
+                .filter { it.team == winningTeam }
+                .minByOrNull { pipsBySeat[it] ?: 0 }
+                ?: if (winningTeam == Team.NS) Seat.SOUTH else Seat.EAST
         }
 
         val losingTeamPips = if (winningTeam == Team.NS) ewPips else nsPips
@@ -352,8 +355,9 @@ object DominoRules {
             val matchedBothEnds = !tile.isDouble &&
                 state.leftEnd != null &&
                 state.rightEnd != null &&
-                ((tileMatchesPip(tile, state.leftEnd) && tileMatchesPip(tile, state.rightEnd)) ||
-                    newLeftEnd == newRightEnd)
+                state.leftEnd != state.rightEnd &&
+                tileMatchesPip(tile, state.leftEnd) &&
+                tileMatchesPip(tile, state.rightEnd)
 
             if (state.rules.capicuaBonus && matchedBothEnds) {
                 isCapicua = true
@@ -629,7 +633,7 @@ object DominoRules {
             }
         }
 
-        val hints = mutableListOf<TacticalHint>()
+        val rankedHints = mutableListOf<Pair<Double, TacticalHint>>()
         for (opt in legalOptions) {
             for (side in opt.validSides) {
                 val tile = opt.tile
@@ -663,8 +667,9 @@ object DominoRules {
                         !tile.isDouble &&
                         state.leftEnd != null &&
                         state.rightEnd != null &&
-                        ((tileMatchesPip(tile, state.leftEnd) && tileMatchesPip(tile, state.rightEnd)) ||
-                            resultingLeft == resultingRight)
+                        state.leftEnd != state.rightEnd &&
+                        tileMatchesPip(tile, state.leftEnd) &&
+                        tileMatchesPip(tile, state.rightEnd)
 
                     when {
                         isCapicuaFinish -> {
@@ -762,8 +767,8 @@ object DominoRules {
                     PlaySide.RIGHT -> "Derecha (sobre ${state.rightEnd})"
                 }
 
-                hints.add(
-                    TacticalHint(
+                rankedHints.add(
+                    score to TacticalHint(
                         tile = tile,
                         side = side,
                         score = score.roundToInt().coerceIn(10, 99),
@@ -776,7 +781,7 @@ object DominoRules {
             }
         }
 
-        return hints.sortedByDescending { it.score }
+        return rankedHints.sortedByDescending { it.first }.map { it.second }
     }
 
     /** Picks a bot move according to difficulty without blocking the main thread */

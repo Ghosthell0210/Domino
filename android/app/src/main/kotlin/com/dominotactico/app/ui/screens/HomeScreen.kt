@@ -122,9 +122,10 @@ fun HomeScreen(
                                 Text(
                                     text = m.subtitle,
                                     fontSize = 10.sp,
+                                    lineHeight = 12.sp,
                                     color = if (active) DominoColors.TextDark.copy(alpha = 0.8f) else DominoColors.TextMuted,
                                     textAlign = TextAlign.Center,
-                                    maxLines = 1
+                                    maxLines = 2
                                 )
                             }
                         }
@@ -368,9 +369,11 @@ private fun <T> SegmentedOptionRow(
                     Text(
                         text = text,
                         fontSize = 11.sp,
+                        lineHeight = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (active) DominoColors.TextDark else DominoColors.TextMuted,
-                        maxLines = 1
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
                     )
                 }
             }
@@ -432,9 +435,11 @@ private fun RuleToggleButton(
         Text(
             text = (if (active) "✓ " else "") + label,
             fontSize = 11.sp,
+            lineHeight = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (active) DominoColors.EmeraldPlayable else DominoColors.TextMuted,
-            maxLines = 1
+            textAlign = TextAlign.Center,
+            maxLines = 2
         )
     }
 }

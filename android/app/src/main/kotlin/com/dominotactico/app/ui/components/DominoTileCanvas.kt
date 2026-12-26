@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dominotactico.app.model.DominoTile
-import com.dominotactico.app.model.PlaySide
 import com.dominotactico.app.ui.theme.DominoColors
 
 private fun pipOffsets(pip: Int): List<Pair<Float, Float>> = when (pip) {
@@ -72,8 +71,6 @@ fun DominoTileCanvas(
     isLatestPlayed: Boolean = false,
     highlightFirst: Boolean = false,
     highlightSecond: Boolean = false,
-    showDualSidePicker: Boolean = false,
-    onPlaySide: ((PlaySide) -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -271,7 +268,7 @@ fun DominoTileCanvas(
         }
 
         // Subtle gold star dot for best tactical move
-        if (isBestHint && !showDualSidePicker && !faceDown) {
+        if (isBestHint && !faceDown) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -292,52 +289,5 @@ fun DominoTileCanvas(
             }
         }
 
-        // Compact inline side chooser when tile matches both open ends
-        if (showDualSidePicker && onPlaySide != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(1.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xEE18100A))
-                    .border(1.dp, DominoColors.AmberAccent, RoundedCornerShape(4.dp))
-                    .padding(1.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(DominoColors.AmberAccent)
-                        .clickable { onPlaySide(PlaySide.LEFT) }
-                        .padding(vertical = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "←Izq",
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DominoColors.TextDark
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(DominoColors.EmeraldPlayable)
-                        .clickable { onPlaySide(PlaySide.RIGHT) }
-                        .padding(vertical = 2.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Der→",
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = DominoColors.TextDark
-                    )
-                }
-            }
-        }
     }
 }

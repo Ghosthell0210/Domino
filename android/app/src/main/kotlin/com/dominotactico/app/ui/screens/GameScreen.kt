@@ -94,34 +94,40 @@ fun GameScreen(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Compact Top Action Bar (ONLY active controls + score)
+            val isCompactBar = maxWidth < 400.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(DominoColors.WoodDark)
                     .border(0.5.dp, DominoColors.WoodBorder)
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(if (isCompactBar) 3.dp else 5.dp)
             ) {
                 // Live Scoreboard NS vs EW
-                Column(modifier = Modifier.padding(end = 4.dp)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 2.dp)) {
                     Text(
-                        text = "S/N ${uiState.sessionScore.ns} - ${uiState.sessionScore.ew} E/O",
+                        text = if (isCompactBar) {
+                            "${uiState.sessionScore.ns}-${uiState.sessionScore.ew}"
+                        } else {
+                            "S/N ${uiState.sessionScore.ns} - ${uiState.sessionScore.ew} E/O"
+                        },
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = DominoColors.AmberSoft,
                         maxLines = 1
                     )
                     Text(
-                        text = "${state.mode.title} · Meta ${state.rules.targetScore}",
+                        text = if (isCompactBar) {
+                            "S/N·E/O (${state.rules.targetScore})"
+                        } else {
+                            "${state.mode.title} · Meta ${state.rules.targetScore}"
+                        },
                         fontSize = 9.sp,
                         color = DominoColors.TextMuted,
                         maxLines = 1
                     )
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
 
                 ToolbarIconButton(
                     label = "↶",
@@ -148,7 +154,7 @@ fun GameScreen(
                     onClick = onCycleTileScale
                 )
                 ToolbarIconButton(
-                    label = "Táctico",
+                    label = if (isCompactBar) "Panel" else "Táctico",
                     enabled = true,
                     active = uiState.drawerOpen,
                     onClick = { onToggleDrawer(null, null) }
@@ -188,10 +194,7 @@ fun GameScreen(
                         coloredPips = prefs.coloredPips,
                         tileShort = nsShortDp,
                         canInteract = state.mode == GameMode.SOLO_4HANDS,
-                        onTileClick = onTileTapped,
-                        onPlaySide = { side ->
-                            selectedTile?.let { onPlayOnSide(side) }
-                        }
+                        onTileClick = onTileTapped
                     )
 
                     // Middle row: WEST Rack | Central Felt Board | EAST Rack
@@ -214,10 +217,7 @@ fun GameScreen(
                             coloredPips = prefs.coloredPips,
                             tileShort = ewShortDp,
                             canInteract = state.mode == GameMode.SOLO_4HANDS,
-                            onTileClick = onTileTapped,
-                            onPlaySide = { side ->
-                                selectedTile?.let { onPlayOnSide(side) }
-                            }
+                            onTileClick = onTileTapped
                         )
 
                         BoardSnakeView(
@@ -246,10 +246,7 @@ fun GameScreen(
                             coloredPips = prefs.coloredPips,
                             tileShort = ewShortDp,
                             canInteract = state.mode == GameMode.SOLO_4HANDS,
-                            onTileClick = onTileTapped,
-                            onPlaySide = { side ->
-                                selectedTile?.let { onPlayOnSide(side) }
-                            }
+                            onTileClick = onTileTapped
                         )
                     }
 
@@ -267,10 +264,7 @@ fun GameScreen(
                         coloredPips = prefs.coloredPips,
                         tileShort = nsShortDp,
                         canInteract = true,
-                        onTileClick = onTileTapped,
-                        onPlaySide = { side ->
-                            selectedTile?.let { onPlayOnSide(side) }
-                        }
+                        onTileClick = onTileTapped
                     )
                 }
 
@@ -292,7 +286,8 @@ fun GameScreen(
                                 onPlayTile(tileId, side)
                             },
                             onJumpToHistory = onJumpToHistory,
-                            onClose = { onToggleDrawer(false, null) }
+                            onClose = { onToggleDrawer(false, null) },
+                            autoCloseOnHint = false
                         )
                     }
                 }
@@ -553,7 +548,7 @@ private fun ToolbarIconButton(
     Box(
         modifier = Modifier
             .heightIn(min = 38.dp)
-            .widthIn(min = 38.dp)
+            .widthIn(min = 34.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
             .border(
@@ -562,7 +557,7 @@ private fun ToolbarIconButton(
                 RoundedCornerShape(8.dp)
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

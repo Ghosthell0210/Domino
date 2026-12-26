@@ -38,7 +38,6 @@ fun HorizontalPlayerRack(
     tileShort: Dp,
     canInteract: Boolean,
     onTileClick: (Seat, DominoTile) -> Unit,
-    onPlaySide: (PlaySide) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val teamColor = if (seat.team == Team.NS) DominoColors.AmberAccent else DominoColors.SkyRival
@@ -62,7 +61,7 @@ fun HorizontalPlayerRack(
     ) {
         // Seat metadata column (compact, no pill clutter)
         Column(
-            modifier = Modifier.width(56.dp),
+            modifier = Modifier.width(62.dp),
             verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Row(
@@ -93,16 +92,22 @@ fun HorizontalPlayerRack(
                 )
             }
             Text(
-                text = buildString {
-                    if (!isFaceDown) append("${pipsTotal}p")
-                    else append("${tiles.size}f")
-                    if (isActiveTurn) append(" · TURNO")
-                },
+                text = if (!isFaceDown) "${pipsTotal}p" else "${tiles.size}f",
                 fontSize = 9.sp,
                 fontWeight = if (isActiveTurn) FontWeight.Bold else FontWeight.Normal,
                 color = if (isActiveTurn) DominoColors.EmeraldPlayable else DominoColors.TextMuted,
                 maxLines = 1
             )
+            if (isActiveTurn) {
+                Text(
+                    text = "TURNO",
+                    fontSize = 8.sp,
+                    lineHeight = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = DominoColors.EmeraldPlayable,
+                    maxLines = 1
+                )
+            }
         }
 
         // Scrollable single row of tiles (never clips on narrow screens)
@@ -126,7 +131,6 @@ fun HorizontalPlayerRack(
                     val isSelected = !isSwapMode && isActiveTurn && selectedTileId == tile.id
                     val isSwapPicked = isSwapMode && swapPick?.seat == seat && swapPick.tileId == tile.id
                     val isBest = isPlayable && bestHintTileId == tile.id
-                    val showDual = isSelected && legal != null && legal.validSides.size == 2
 
                     DominoTileCanvas(
                         tile = tile,
@@ -138,8 +142,6 @@ fun HorizontalPlayerRack(
                         isSelected = isSelected,
                         isSwapPicked = isSwapPicked,
                         isBestHint = isBest,
-                        showDualSidePicker = showDual,
-                        onPlaySide = { side -> onPlaySide(side) },
                         onClick = if (isSwapMode || isPlayable) {
                             { onTileClick(seat, tile) }
                         } else {
@@ -167,7 +169,6 @@ fun VerticalPlayerRack(
     tileShort: Dp,
     canInteract: Boolean,
     onTileClick: (Seat, DominoTile) -> Unit,
-    onPlaySide: (PlaySide) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val teamColor = if (seat.team == Team.NS) DominoColors.AmberAccent else DominoColors.SkyRival
@@ -246,7 +247,6 @@ fun VerticalPlayerRack(
                     val isSelected = !isSwapMode && isActiveTurn && selectedTileId == tile.id
                     val isSwapPicked = isSwapMode && swapPick?.seat == seat && swapPick.tileId == tile.id
                     val isBest = isPlayable && bestHintTileId == tile.id
-                    val showDual = isSelected && legal != null && legal.validSides.size == 2
 
                     DominoTileCanvas(
                         tile = tile,
@@ -258,8 +258,6 @@ fun VerticalPlayerRack(
                         isSelected = isSelected,
                         isSwapPicked = isSwapPicked,
                         isBestHint = isBest,
-                        showDualSidePicker = showDual,
-                        onPlaySide = { side -> onPlaySide(side) },
                         onClick = if (isSwapMode || isPlayable) {
                             { onTileClick(seat, tile) }
                         } else {

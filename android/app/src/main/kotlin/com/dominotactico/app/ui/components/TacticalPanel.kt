@@ -32,6 +32,7 @@ fun TacticalPanelContent(
     onExecuteHint: (String, PlaySide) -> Unit,
     onJumpToHistory: (Int) -> Unit,
     onClose: () -> Unit,
+    autoCloseOnHint: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -180,7 +181,7 @@ fun TacticalPanelContent(
                                     Button(
                                         onClick = {
                                             onExecuteHint(hint.tile.id, hint.side)
-                                            onClose()
+                                            if (autoCloseOnHint) onClose()
                                         },
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -298,12 +299,17 @@ fun TacticalPanelContent(
                         }
                     }
                     itemsIndexed(state.history) { idx, rec ->
+                        val isLatestMove = idx == state.history.lastIndex
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(DominoColors.WoodMid)
-                                .border(1.dp, DominoColors.WoodBorder, RoundedCornerShape(10.dp))
+                                .background(if (isLatestMove) Color(0xFF3A2414) else DominoColors.WoodMid)
+                                .border(
+                                    if (isLatestMove) 1.3.dp else 1.dp,
+                                    if (isLatestMove) DominoColors.AmberAccent else DominoColors.WoodBorder,
+                                    RoundedCornerShape(10.dp)
+                                )
                                 .clickable { onJumpToHistory(idx + 1) }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,

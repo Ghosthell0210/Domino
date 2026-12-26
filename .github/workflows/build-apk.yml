@@ -12,7 +12,7 @@ on:
 
 jobs:
   build-debug-apk:
-    name: Pruebas y Debug APK
+    name: Pruebas (115+) y Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -38,15 +38,88 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Ejecutar pruebas unitarias del motor y tablero
+      - name: Ejecutar TODAS las pruebas unitarias del motor y tablero
+        id: unit_tests
+        continue-on-error: true
         working-directory: android
-        run: gradle testDebugUnitTest --stacktrace
+        run: gradle testDebugUnitTest --continue --stacktrace
 
-      - name: Compilar APK Debug instalable
+      - name: Generar resumen completo de pruebas antes de decidir el estado
+        if: always()
+        working-directory: android
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, xml.etree.ElementTree as ET
+
+          xml_dir = pathlib.Path("app/build/test-results/testDebugUnitTest")
+          files = sorted(xml_dir.glob("TEST-*.xml")) if xml_dir.exists() else []
+          total = failures = errors = skipped = 0
+          failed_cases = []
+
+          for f in files:
+              root = ET.parse(f).getroot()
+              total += int(root.attrib.get("tests", 0))
+              failures += int(root.attrib.get("failures", 0))
+              errors += int(root.attrib.get("errors", 0))
+              skipped += int(root.attrib.get("skipped", 0))
+              for tc in root.findall("testcase"):
+                  bad = tc.find("failure")
+                  if bad is None:
+                      bad = tc.find("error")
+                  if bad is not None:
+                      cls = tc.attrib.get("classname", "")
+                      name = tc.attrib.get("name", "")
+                      msg = (bad.attrib.get("message") or "").strip().replace("\n", " ")
+                      failed_cases.append((f"{cls}.{name}", msg))
+
+          passed = max(0, total - failures - errors - skipped)
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          lines = [
+              "## Resumen completo de pruebas backend (Dominó Táctico)",
+              "",
+              f"- **Total ejecutadas**: {total}",
+              f"- **Aprobadas**: {passed}",
+              f"- **Fallidas**: {failures}",
+              f"- **Errores**: {errors}",
+              f"- **Omitidas**: {skipped}",
+              "",
+          ]
+          if failed_cases:
+              lines.append("### Pruebas fallidas")
+              for full_name, msg in failed_cases:
+                  lines.append(f"- `{full_name}`: {msg or 'Sin mensaje'}")
+          elif total == 0:
+              lines.append("### Aviso")
+              lines.append("- No se generaron reportes XML de JUnit (revisa el log de compilación).")
+          else:
+              lines.append("### Resultado")
+              lines.append(f"Todas las {passed} pruebas aprobaron correctamente.")
+
+          text = "\n".join(lines) + "\n"
+          print(text)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write(text)
+          PY
+
+      - name: Subir reporte completo de pruebas (HTML + XML)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: domino-tactico-test-reports
+          path: |
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Compilar APK Debug instalable (solo si todas las pruebas pasaron)
+        if: steps.unit_tests.outcome == 'success'
         working-directory: android
         run: gradle assembleDebug --stacktrace
 
       - name: Renombrar y verificar APK generado
+        if: steps.unit_tests.outcome == 'success'
         working-directory: android
         run: |
           mkdir -p out
@@ -54,9 +127,16 @@ jobs:
           ls -lh out/domino-tactico-debug.apk
 
       - name: Subir APK descargable
+        if: steps.unit_tests.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: domino-tactico-debug-apk
           path: android/out/domino-tactico-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Reportar fallo tras ejecutar todas las pruebas
+        if: steps.unit_tests.outcome != 'success'
+        run: |
+          echo "::error::Al menos una prueba unitaria o compilación de tests falló. Revisa el resumen y el artefacto domino-tactico-test-reports."
+          exit 1

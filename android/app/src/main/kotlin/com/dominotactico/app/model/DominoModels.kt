@@ -259,6 +259,7 @@ data class DominoUiState(
     val seedCounter: Int = 1042,
     val timeline: List<GameRoundState> = emptyList(),
     val timelineIndex: Int = 0,
+    val baseScore: SessionScore = SessionScore(),
     val sessionScore: SessionScore = SessionScore(),
     val hasSavedGame: Boolean = false,
     val selectedTileId: String? = null,

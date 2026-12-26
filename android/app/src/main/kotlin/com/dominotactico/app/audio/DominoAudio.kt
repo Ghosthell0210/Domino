@@ -6,6 +6,7 @@ import android.media.AudioTrack
 import android.util.Log
 import com.dominotactico.app.model.EndReason
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -23,8 +24,7 @@ class DominoAudio {
     private val sampleRate = 22050
 
     fun playTileSelect() {
-        if (!enabled) return
-        executor.execute {
+        dispatch {
             val samples = synthSweep(
                 startHz = 520.0,
                 endHz = 690.0,
@@ -37,8 +37,7 @@ class DominoAudio {
     }
 
     fun playTilePlace(isDouble: Boolean) {
-        if (!enabled) return
-        executor.execute {
+        dispatch {
             val jitter = 0.96 + Random.nextDouble() * 0.08
             val baseFreq = (if (isDouble) 230.0 else 310.0) * jitter
             val clack = synthSweep(
@@ -70,8 +69,7 @@ class DominoAudio {
     }
 
     fun playPassKnock() {
-        if (!enabled) return
-        executor.execute {
+        dispatch {
             val knock = synthSweep(
                 startHz = 165.0,
                 endHz = 68.0,
@@ -88,8 +86,7 @@ class DominoAudio {
     }
 
     fun playBonusFanfare() {
-        if (!enabled) return
-        executor.execute {
+        dispatch {
             playSequence(
                 notesHz = doubleArrayOf(523.25, 659.25, 783.99, 1046.5),
                 noteMs = 175,
@@ -100,8 +97,7 @@ class DominoAudio {
     }
 
     fun playRoundEnd(reason: EndReason) {
-        if (!enabled) return
-        executor.execute {
+        dispatch {
             val notes = if (reason == EndReason.DOMINO) {
                 doubleArrayOf(392.0, 493.88, 587.33, 783.99)
             } else {
@@ -113,6 +109,15 @@ class DominoAudio {
 
     fun release() {
         executor.shutdownNow()
+    }
+
+    private fun dispatch(block: () -> Unit) {
+        if (!enabled || executor.isShutdown) return
+        try {
+            executor.execute(block)
+        } catch (e: RejectedExecutionException) {
+            Log.w("DominoAudio", "Audio detenido, se omitió sonido: ${e.message}")
+        }
     }
 
     private fun playSequence(
@@ -178,6 +183,17 @@ class DominoAudio {
     private fun playPcm(samples: ShortArray) {
         if (samples.isEmpty()) return
         val byteLen = samples.size * 2
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuf <= 0) {
+            Log.w("DominoAudio", "AudioTrack getMinBufferSize inválido: $minBuf")
+            return
+        }
+        val bufferSize = maxOf(byteLen, minBuf)
+
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(
@@ -193,11 +209,17 @@ class DominoAudio {
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build()
                 )
-                .setBufferSizeInBytes(byteLen)
+                .setBufferSizeInBytes(bufferSize)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
         } catch (e: Exception) {
             Log.w("DominoAudio", "No se pudo crear AudioTrack: ${e.message}")
+            return
+        }
+
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            Log.w("DominoAudio", "AudioTrack no se inicializó correctamente (state=${track.state})")
+            track.release()
             return
         }
 
@@ -212,7 +234,9 @@ class DominoAudio {
             Log.w("DominoAudio", "Error al reproducir sonido: ${e.message}")
         } finally {
             try {
-                track.stop()
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    track.stop()
+                }
             } catch (e: IllegalStateException) {
                 Log.w("DominoAudio", "AudioTrack ya detenido: ${e.message}")
             }

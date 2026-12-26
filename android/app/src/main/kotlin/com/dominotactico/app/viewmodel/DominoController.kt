@@ -34,17 +34,25 @@ class DominoController(
     }
 
     fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
+        var modifiedActiveTimeline = false
         _uiState.update { current ->
             val updated = transform(current.preferences)
             audio.enabled = updated.soundEnabled
             haptics.enabled = updated.hapticsEnabled
             storage.savePreferences(updated)
-            val updatedTimeline = current.timeline.map {
-                it.copy(rules = updated.rules, mode = updated.mode)
+            val updatedTimeline = if (current.screen == ShellScreen.PLAYING) {
+                modifiedActiveTimeline = true
+                current.timeline.map {
+                    if (it.outcome == null) it.copy(rules = updated.rules, mode = updated.mode) else it
+                }
+            } else {
+                current.timeline
             }
             current.copy(preferences = updated, timeline = updatedTimeline)
         }
-        persistActiveSession()
+        if (modifiedActiveTimeline) {
+            persistActiveSession()
+        }
     }
 
     fun startNewRound(
@@ -61,13 +69,14 @@ class DominoController(
                 scenarioPreset = current.preferences.scenarioPreset,
                 rules = current.preferences.rules
             )
-            val nextScore = if (resetSessionScore) SessionScore() else current.sessionScore
+            val nextBaseScore = if (resetSessionScore) SessionScore() else current.sessionScore
             current.copy(
                 screen = if (navigateToTable) ShellScreen.PLAYING else current.screen,
                 seedCounter = nextSeed,
                 timeline = listOf(round),
                 timelineIndex = 0,
-                sessionScore = nextScore,
+                baseScore = nextBaseScore,
+                sessionScore = nextBaseScore,
                 hasSavedGame = true,
                 selectedTileId = null,
                 drawerOpen = false,
@@ -87,11 +96,16 @@ class DominoController(
             return
         }
         _uiState.update { current ->
+            val effectiveScore = computeEffectiveScore(
+                saved.baseScore,
+                saved.timeline.getOrNull(saved.timelineIndex)?.outcome
+            )
             current.copy(
                 screen = ShellScreen.PLAYING,
                 timeline = saved.timeline,
                 timelineIndex = saved.timelineIndex,
-                sessionScore = saved.sessionScore,
+                baseScore = saved.baseScore,
+                sessionScore = effectiveScore,
                 seedCounter = saved.seedCounter,
                 hasSavedGame = true,
                 selectedTileId = null,
@@ -125,6 +139,7 @@ class DominoController(
             }
             if (first.seat == seat) {
                 haptics.tick()
+                audio.playTileSelect()
                 _uiState.update { it.copy(swapPick = SwapPick(seat, tile.id)) }
                 return
             }
@@ -170,7 +185,7 @@ class DominoController(
     fun playTile(tileId: String, requestedSide: PlaySide? = null) {
         val snap = _uiState.value
         val state = snap.currentState ?: return
-        if (state.outcome != null) return
+        if (snap.paused || state.outcome != null) return
 
         val prevBonusCount = state.bonuses.size
         val next = DominoRules.applyPlayTile(state, tileId, requestedSide)
@@ -187,7 +202,6 @@ class DominoController(
             audio.playBonusFanfare()
         }
         if (next.outcome != null) {
-            recordRoundPoints(next.outcome)
             audio.playRoundEnd(next.outcome.reason)
             haptics.roundEnd()
         }
@@ -196,7 +210,7 @@ class DominoController(
     fun passTurn() {
         val snap = _uiState.value
         val state = snap.currentState ?: return
-        if (state.outcome != null) return
+        if (snap.paused || state.outcome != null) return
 
         val prevBonusCount = state.bonuses.size
         val next = DominoRules.applyPassTurn(state)
@@ -209,7 +223,6 @@ class DominoController(
             audio.playBonusFanfare()
         }
         if (next.outcome != null) {
-            recordRoundPoints(next.outcome)
             audio.playRoundEnd(next.outcome.reason)
             haptics.roundEnd()
         }
@@ -233,12 +246,19 @@ class DominoController(
     fun undo() {
         _uiState.update { current ->
             if (!current.canUndo) current
-            else current.copy(
-                timelineIndex = current.timelineIndex - 1,
-                selectedTileId = null,
-                swapPick = null,
-                outcomeDismissed = false
-            )
+            else {
+                val nextIdx = current.timelineIndex - 1
+                current.copy(
+                    timelineIndex = nextIdx,
+                    sessionScore = computeEffectiveScore(
+                        current.baseScore,
+                        current.timeline.getOrNull(nextIdx)?.outcome
+                    ),
+                    selectedTileId = null,
+                    swapPick = null,
+                    outcomeDismissed = false
+                )
+            }
         }
         haptics.tick()
         persistActiveSession()
@@ -247,26 +267,46 @@ class DominoController(
     fun redo() {
         _uiState.update { current ->
             if (!current.canRedo) current
-            else current.copy(
-                timelineIndex = current.timelineIndex + 1,
-                selectedTileId = null,
-                swapPick = null,
-                outcomeDismissed = false
-            )
+            else {
+                val nextIdx = current.timelineIndex + 1
+                current.copy(
+                    timelineIndex = nextIdx,
+                    sessionScore = computeEffectiveScore(
+                        current.baseScore,
+                        current.timeline.getOrNull(nextIdx)?.outcome
+                    ),
+                    selectedTileId = null,
+                    swapPick = null,
+                    outcomeDismissed = false
+                )
+            }
         }
         haptics.tick()
         persistActiveSession()
     }
 
-    fun jumpToHistoryStep(stepIndex: Int) {
+    fun jumpToHistoryStep(targetMoveCount: Int) {
         _uiState.update { current ->
-            val clamped = stepIndex.coerceIn(0, current.timeline.lastIndex)
-            current.copy(
-                timelineIndex = clamped,
-                selectedTileId = null,
-                swapPick = null,
-                outcomeDismissed = false
-            )
+            if (current.timeline.isEmpty()) current
+            else {
+                val matchedIndex = if (targetMoveCount <= 0) {
+                    0
+                } else {
+                    current.timeline.indexOfLast { it.history.size == targetMoveCount }
+                        .takeIf { it >= 0 }
+                        ?: targetMoveCount.coerceIn(0, current.timeline.lastIndex)
+                }
+                current.copy(
+                    timelineIndex = matchedIndex,
+                    sessionScore = computeEffectiveScore(
+                        current.baseScore,
+                        current.timeline.getOrNull(matchedIndex)?.outcome
+                    ),
+                    selectedTileId = null,
+                    swapPick = null,
+                    outcomeDismissed = false
+                )
+            }
         }
         haptics.tick()
         persistActiveSession()
@@ -381,6 +421,7 @@ class DominoController(
             current.copy(
                 timeline = trimmed,
                 timelineIndex = trimmed.lastIndex,
+                sessionScore = computeEffectiveScore(current.baseScore, nextState.outcome),
                 selectedTileId = null,
                 outcomeDismissed = false,
                 hasSavedGame = true
@@ -389,18 +430,16 @@ class DominoController(
         persistActiveSession()
     }
 
-    private fun recordRoundPoints(outcome: RoundOutcome) {
-        _uiState.update { current ->
-            val prev = current.sessionScore
-            current.copy(
-                sessionScore = prev.copy(
-                    ns = prev.ns + if (outcome.winningTeam == Team.NS) outcome.pointsAwarded else 0,
-                    ew = prev.ew + if (outcome.winningTeam == Team.EW) outcome.pointsAwarded else 0,
-                    handsPlayed = prev.handsPlayed + 1
-                )
-            )
-        }
-        persistActiveSession()
+    private fun computeEffectiveScore(
+        baseScore: SessionScore,
+        outcome: RoundOutcome?
+    ): SessionScore {
+        if (outcome == null) return baseScore
+        return SessionScore(
+            ns = baseScore.ns + if (outcome.winningTeam == Team.NS) outcome.pointsAwarded else 0,
+            ew = baseScore.ew + if (outcome.winningTeam == Team.EW) outcome.pointsAwarded else 0,
+            handsPlayed = baseScore.handsPlayed + 1
+        )
     }
 
     private fun persistActiveSession() {
@@ -410,6 +449,7 @@ class DominoController(
             SavedSession(
                 timeline = snap.timeline,
                 timelineIndex = snap.timelineIndex,
+                baseScore = snap.baseScore,
                 sessionScore = snap.sessionScore,
                 seedCounter = snap.seedCounter
             )

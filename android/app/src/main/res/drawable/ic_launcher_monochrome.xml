@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Monochrome domino outline for Android 13-17 Material You themed icons -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M40,24 L68,24 Q73,24 73,29 L73,75 Q73,80 68,80 L40,80 Q35,80 35,75 L35,29 Q35,24 40,24 Z"
+        android:strokeWidth="3.2"
+        android:strokeColor="#000000" />
+
+    <!-- Center divider bar -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M39,50.8 L69,50.8 L69,53.2 L39,53.2 Z" />
+
+    <!-- Upper 6 pips -->
+    <path android:fillColor="#000000" android:pathData="M45,30.5 A2.6,2.6 0 1,1 44.99,30.5 Z" />
+    <path android:fillColor="#000000" android:pathData="M63,30.5 A2.6,2.6 0 1,1 62.99,30.5 Z" />
+    <path android:fillColor="#000000" android:pathData="M45,37.8 A2.6,2.6 0 1,1 44.99,37.8 Z" />
+    <path android:fillColor="#000000" android:pathData="M63,37.8 A2.6,2.6 0 1,1 62.99,37.8 Z" />
+    <path android:fillColor="#000000" android:pathData="M45,45.1 A2.6,2.6 0 1,1 44.99,45.1 Z" />
+    <path android:fillColor="#000000" android:pathData="M63,45.1 A2.6,2.6 0 1,1 62.99,45.1 Z" />
+
+    <!-- Lower 6 pips -->
+    <path android:fillColor="#000000" android:pathData="M45,58.8 A2.6,2.6 0 1,1 44.99,58.8 Z" />
+    <path android:fillColor="#000000" android:pathData="M63,58.8 A2.6,2.6 0 1,1 62.99,58.8 Z" />
+    <path android:fillColor="#000000" android:pathData="M45,66.1 A2.6,2.6 0 1,1 44.99,66.1 Z" />
+    <path android:fillColor="#000000" android:pathData="M63,66.1 A2.6,2.6 0 1,1 62.99,66.1 Z" />
+    <path android:fillColor="#000000" android:pathData="M45,73.4 A2.6,2.6 0 1,1 44.99,73.4 Z" />
+    <path android:fillColor="#000000" android:pathData="M63,73.4 A2.6,2.6 0 1,1 62.99,73.4 Z" />
+</vector>

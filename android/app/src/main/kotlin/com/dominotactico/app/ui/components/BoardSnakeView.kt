@@ -97,10 +97,11 @@ fun BoardSnakeView(
                         panX = 0f
                         panY = 0f
                     } else {
-                        val maxPan = 280f * (nextZoom - 1f)
+                        val maxPanX = size.width * 0.55f * (nextZoom - 1f)
+                        val maxPanY = size.height * 0.55f * (nextZoom - 1f)
                         userZoom = nextZoom
-                        panX = (panX + pan.x).coerceIn(-maxPan, maxPan)
-                        panY = (panY + pan.y).coerceIn(-maxPan, maxPan)
+                        panX = (panX + pan.x).coerceIn(-maxPanX, maxPanX)
+                        panY = (panY + pan.y).coerceIn(-maxPanY, maxPanY)
                     }
                 }
             },
@@ -109,6 +110,11 @@ fun BoardSnakeView(
         val arenaW = maxWidth
         val arenaH = maxHeight
         val isPortraitFlow = arenaH > arenaW * 1.05f
+
+        LaunchedEffect(isPortraitFlow) {
+            panX = 0f
+            panY = 0f
+        }
 
         val minDimDp = min(arenaW.value, arenaH.value)
         val tileShortDp: Dp = (minDimDp * 0.082f * tileScaleMultiplier)
@@ -344,6 +350,60 @@ fun BoardSnakeView(
                     fontWeight = FontWeight.SemiBold,
                     color = DominoColors.TextPrimary
                 )
+            }
+        } else if (canDropLeft && canDropRight && selectedTile != null) {
+            // Spacious thumb-friendly side picker when a tile fits both open ends
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xEE18100A))
+                    .border(1.2.dp, DominoColors.AmberAccent, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = "Elegir punta para [${selectedTile.a}|${selectedTile.b}]",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DominoColors.AmberSoft
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onPlayOnSide(PlaySide.LEFT) },
+                        modifier = Modifier.heightIn(min = 40.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DominoColors.AmberAccent,
+                            contentColor = DominoColors.TextDark
+                        ),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "← Izq (${state.leftEnd})",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Button(
+                        onClick = { onPlayOnSide(PlaySide.RIGHT) },
+                        modifier = Modifier.heightIn(min = 40.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DominoColors.EmeraldPlayable,
+                            contentColor = DominoColors.TextDark
+                        ),
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "Der (${state.rightEnd}) →",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         } else if (mustPassManually) {
             // Mandatory manual pass button in thumb reach inside bottom of arena
