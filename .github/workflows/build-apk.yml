@@ -12,7 +12,7 @@ on:
 
 jobs:
   build-debug-apk:
-    name: Pruebas (115+) y Debug APK
+    name: Pruebas (118) y Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -38,19 +38,25 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      # continue-on-error permite publicar el resumen y logs completos antes de fallar en el paso final
       - name: Ejecutar TODAS las pruebas unitarias del motor y tablero
         id: unit_tests
         continue-on-error: true
         working-directory: android
-        run: gradle testDebugUnitTest --continue --stacktrace
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest --continue --stacktrace 2>&1 | tee gradle-test-output.log
 
-      - name: Generar resumen completo de pruebas antes de decidir el estado
+      - name: Generar resumen completo de pruebas (o error exacto de Gradle)
         if: always()
         working-directory: android
+        env:
+          TESTS_OUTCOME: ${{ steps.unit_tests.outcome }}
         run: |
           python3 - <<'PY'
           import os, pathlib, xml.etree.ElementTree as ET
 
+          outcome = os.environ.get("TESTS_OUTCOME", "unknown")
           xml_dir = pathlib.Path("app/build/test-results/testDebugUnitTest")
           files = sorted(xml_dir.glob("TEST-*.xml")) if xml_dir.exists() else []
           total = failures = errors = skipped = 0
@@ -74,9 +80,12 @@ jobs:
 
           passed = max(0, total - failures - errors - skipped)
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          status_label = "APROBADO" if (outcome == "success" and total > 0 and failures == 0 and errors == 0) else "FALLÓ"
+
           lines = [
-              "## Resumen completo de pruebas backend (Dominó Táctico)",
+              f"## Resumen completo de pruebas backend — {status_label}",
               "",
+              f"- **Estado del paso de Gradle**: `{outcome}`",
               f"- **Total ejecutadas**: {total}",
               f"- **Aprobadas**: {passed}",
               f"- **Fallidas**: {failures}",
@@ -89,8 +98,22 @@ jobs:
               for full_name, msg in failed_cases:
                   lines.append(f"- `{full_name}`: {msg or 'Sin mensaje'}")
           elif total == 0:
-              lines.append("### Aviso")
-              lines.append("- No se generaron reportes XML de JUnit (revisa el log de compilación).")
+              lines.append("### Error de configuración o compilación (0 pruebas ejecutadas)")
+              log_file = pathlib.Path("gradle-test-output.log")
+              if log_file.exists():
+                  raw_lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()
+                  excerpt = []
+                  for idx, line in enumerate(raw_lines):
+                      if "What went wrong:" in line or "FAILURE:" in line or line.startswith("e: "):
+                          excerpt = raw_lines[max(0, idx - 2):min(len(raw_lines), idx + 35)]
+                          break
+                  if not excerpt:
+                      excerpt = raw_lines[-45:]
+                  lines.append("```text")
+                  lines.extend(excerpt)
+                  lines.append("```")
+              else:
+                  lines.append("- No se encontró `gradle-test-output.log`.")
           else:
               lines.append("### Resultado")
               lines.append(f"Todas las {passed} pruebas aprobaron correctamente.")
@@ -102,12 +125,13 @@ jobs:
                   sf.write(text)
           PY
 
-      - name: Subir reporte completo de pruebas (HTML + XML)
+      - name: Subir reporte completo de pruebas y log de Gradle
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: domino-tactico-test-reports
           path: |
+            android/gradle-test-output.log
             android/app/build/reports/tests/testDebugUnitTest/
             android/app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
@@ -135,8 +159,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Reportar fallo tras ejecutar todas las pruebas
+      - name: Marcar workflow como FALLIDO si alguna prueba o compilación falló
         if: steps.unit_tests.outcome != 'success'
         run: |
-          echo "::error::Al menos una prueba unitaria o compilación de tests falló. Revisa el resumen y el artefacto domino-tactico-test-reports."
+          echo "::error::Las pruebas unitarias o la compilación de Gradle fallaron. Revisa el resumen arriba y descarga el artefacto domino-tactico-test-reports."
           exit 1

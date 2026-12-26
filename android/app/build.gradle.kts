@@ -1,3 +1,6 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import org.gradle.api.tasks.testing.logging.TestLogEvent
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -50,10 +53,14 @@ android {
     }
 
     testOptions {
-        unitTests.all {
-            it.testLogging {
-                events("passed", "skipped", "failed")
-                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        unitTests.all { test ->
+            test.testLogging {
+                events = setOf(
+                    TestLogEvent.PASSED,
+                    TestLogEvent.SKIPPED,
+                    TestLogEvent.FAILED
+                )
+                exceptionFormat = TestExceptionFormat.FULL
                 showExceptions = true
                 showCauses = true
             }
