@@ -79,6 +79,7 @@ fun GameScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
         val isLandscape = maxWidth > maxHeight
+        val isCompactBar = maxWidth < 400.dp
         val scaleMult = prefs.tileScaleMode.multiplier
         val nsShortDp = (min(maxWidth.value / 17.5f, maxHeight.value / 20f) * scaleMult)
             .coerceIn(16f, 29f).dp
@@ -94,7 +95,6 @@ fun GameScreen(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            val isCompactBar = maxWidth < 400.dp
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
