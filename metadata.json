@@ -1,0 +1,6 @@
+{
+  "name": "Dominó Táctico — Laboratorio de 4 Manos",
+  "description": "Simulador y mesa de entrenamiento de dominó a 4 manos descubiertas para analizar estrategias, conteo de pintas, variantes de juego y partidas con bots.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
