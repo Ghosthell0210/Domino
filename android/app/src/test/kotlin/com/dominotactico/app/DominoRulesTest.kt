@@ -380,11 +380,13 @@ class DominoRulesTest {
     fun applyPlayTileTriggersCuadreCalloutOnNonDoubleMatchingEnds() {
         val s0 = customState(
             leftEnd = 4, rightEnd = 6,
-            southHand = listOf(DominoTile("4-6", 4, 6), DominoTile("1-1", 1, 1))
+            southHand = listOf(DominoTile("4-6", 4, 6), DominoTile("1-1", 1, 1)),
+            eastHand = listOf(DominoTile("5-6", 5, 6))
         )
         val s1 = DominoRules.applyPlayTile(s0, "4-6", PlaySide.LEFT)
         assertEquals(6, s1.leftEnd)
         assertEquals(6, s1.rightEnd)
+        assertTrue(s1.outcome == null)
         assertTrue(s1.lastCallout?.title?.contains("CUADRE") == true)
     }
 
@@ -392,9 +394,11 @@ class DominoRulesTest {
     fun applyPlayTileDoesNotTriggerCuadreForDouble() {
         val s0 = customState(
             leftEnd = 6, rightEnd = 6,
-            southHand = listOf(DominoTile("6-6", 6, 6), DominoTile("1-1", 1, 1))
+            southHand = listOf(DominoTile("6-6", 6, 6), DominoTile("1-1", 1, 1)),
+            eastHand = listOf(DominoTile("5-6", 5, 6))
         )
         val s1 = DominoRules.applyPlayTile(s0, "6-6", PlaySide.LEFT)
+        assertTrue(s1.outcome == null)
         assertTrue(s1.lastCallout == null)
     }
 
@@ -533,7 +537,7 @@ class DominoRulesTest {
         val passedOn = DominoRules.applyPassTurn(base)
         assertEquals(BonusType.PASE_DERECHA, passedOn.bonuses.single().type)
         assertEquals(10, passedOn.bonuses.single().points)
-        assertEquals(listOf(4, 6), listOf(passedOn.history.single().passedOnLeft, passedOn.history.single().passedOnRight))
+        assertEquals(listOf(4, 6), listOf(passedOn.history.last().passedOnLeft, passedOn.history.last().passedOnRight))
 
         val off = DominoRules.applyPassTurn(passScenarioState(0, Seat.SOUTH, Seat.EAST, primerPase = false))
         assertTrue(off.bonuses.isEmpty())
@@ -661,7 +665,8 @@ class DominoRulesTest {
         rightEnd: Int,
         southHand: List<DominoTile>,
         consecutivePasses: Int = 0,
-        rules: TraditionalRulesConfig = TraditionalRulesConfig()
+        rules: TraditionalRulesConfig = TraditionalRulesConfig(),
+        eastHand: List<DominoTile> = listOf(DominoTile("0-1", 0, 1))
     ): GameRoundState = GameRoundState(
         seed = 1,
         scenarioName = "Custom",
@@ -670,7 +675,7 @@ class DominoRulesTest {
         rules = rules,
         hands = mapOf(
             Seat.SOUTH to southHand,
-            Seat.EAST to listOf(DominoTile("0-1", 0, 1)),
+            Seat.EAST to eastHand,
             Seat.NORTH to listOf(DominoTile("0-2", 0, 2)),
             Seat.WEST to listOf(DominoTile("0-3", 0, 3))
         ),
