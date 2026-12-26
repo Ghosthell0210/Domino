@@ -230,6 +230,8 @@ export const BoardSnake: React.FC<BoardSnakeProps> = ({
                       isLatestPlayed={node.isLatest}
                       onClick={handleEndClick}
                       highlightFirst={
+                        (node.placed.tile.isDouble &&
+                          (node.isLeftEnd || node.isRightEnd)) ||
                         (node.isLeftEnd &&
                           (node.dir === 'W' ||
                             node.dir === 'N' ||
@@ -238,6 +240,8 @@ export const BoardSnake: React.FC<BoardSnakeProps> = ({
                           (node.dir === 'W' || node.dir === 'N'))
                       }
                       highlightSecond={
+                        (node.placed.tile.isDouble &&
+                          (node.isLeftEnd || node.isRightEnd)) ||
                         (node.isRightEnd &&
                           (node.dir === 'E' ||
                             node.dir === 'S' ||

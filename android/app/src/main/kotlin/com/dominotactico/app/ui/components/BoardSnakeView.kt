@@ -208,9 +208,12 @@ fun BoardSnakeView(
                         else -> null
                     }
 
-                    val highlightFirst = (node.isLeftEnd && (node.dir == LayoutDir.W || node.dir == LayoutDir.N || node.branch == LayoutBranch.CENTER)) ||
+                    val isEndDouble = node.placed.tile.isDouble && (node.isLeftEnd || node.isRightEnd)
+                    val highlightFirst = isEndDouble ||
+                        (node.isLeftEnd && (node.dir == LayoutDir.W || node.dir == LayoutDir.N || node.branch == LayoutBranch.CENTER)) ||
                         (node.isRightEnd && (node.dir == LayoutDir.W || node.dir == LayoutDir.N))
-                    val highlightSecond = (node.isRightEnd && (node.dir == LayoutDir.E || node.dir == LayoutDir.S || node.branch == LayoutBranch.CENTER)) ||
+                    val highlightSecond = isEndDouble ||
+                        (node.isRightEnd && (node.dir == LayoutDir.E || node.dir == LayoutDir.S || node.branch == LayoutBranch.CENTER)) ||
                         (node.isLeftEnd && (node.dir == LayoutDir.E || node.dir == LayoutDir.S))
 
                     Box(

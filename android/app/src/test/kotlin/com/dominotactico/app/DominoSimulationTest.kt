@@ -8,7 +8,6 @@ import com.dominotactico.app.model.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.max
@@ -47,38 +46,45 @@ class DominoSimulationTest {
             }
         }
 
-        // Pip connectivity check
-        fun halvesOf(n: PositionedNode): Pair<Triple<Float, Float, Int>, Triple<Float, Float, Int>> {
-            val off = tileShort / 2f
-            return if (n.isHorizontal) {
-                Triple(n.x - off, n.y, n.firstPip) to Triple(n.x + off, n.y, n.secondPip)
-            } else {
-                Triple(n.x, n.y - off, n.firstPip) to Triple(n.x, n.y + off, n.secondPip)
+        // Double orientation & pip connectivity check
+        nodes.forEach { n ->
+            val expectedHorizontal = when (n.branch) {
+                LayoutBranch.CENTER -> !n.placed.tile.isDouble
+                LayoutBranch.LEFT, LayoutBranch.RIGHT ->
+                    if (n.placed.tile.isDouble) n.dir.dy != 0 else n.dir.dx != 0
             }
+            assertEquals(
+                "Orientación incorrecta seed=${state.seed} portrait=$portrait branch=${n.branch} step=${n.branchStepIndex} isDouble=${n.placed.tile.isDouble} dir=${n.dir}",
+                expectedHorizontal,
+                n.isHorizontal
+            )
         }
 
         val center = nodes.first { it.branch == LayoutBranch.CENTER }
-        val (c1, c2) = halvesOf(center)
-        val expected = tileShort + BoardLayout.DEFAULT_GAP
-
         for (branch in listOf(LayoutBranch.LEFT, LayoutBranch.RIGHT)) {
             val bNodes = nodes.filter { it.branch == branch }.sortedBy { it.branchStepIndex }
-            var prev = if (branch == LayoutBranch.LEFT) c1 else c2
+            var prevNode: PositionedNode = center
+            var prevPip = if (branch == LayoutBranch.LEFT) center.placed.leftPip else center.placed.rightPip
             for (node in bNodes) {
-                val (h1, h2) = halvesOf(node)
-                val d1 = abs(h1.first - prev.first) + abs(h1.second - prev.second)
-                val d2 = abs(h2.first - prev.first) + abs(h2.second - prev.second)
-                when {
-                    abs(d1 - expected) < 1e-3f -> {
-                        assertEquals("Pinta rota seed=${state.seed}", prev.third, h1.third)
-                        prev = h2
-                    }
-                    abs(d2 - expected) < 1e-3f -> {
-                        assertEquals("Pinta rota seed=${state.seed}", prev.third, h2.third)
-                        prev = h1
-                    }
-                    else -> fail("Cadena rota seed=${state.seed} branch=$branch step=${node.branchStepIndex}")
+                val inwardPip = if (branch == LayoutBranch.LEFT) node.placed.rightPip else node.placed.leftPip
+                val outwardPip = if (branch == LayoutBranch.LEFT) node.placed.leftPip else node.placed.rightPip
+                assertEquals("Pinta rota seed=${state.seed}", prevPip, inwardPip)
+
+                if (node.placed.tile.isDouble) {
+                    assertEquals(node.firstPip, node.secondPip)
+                    assertEquals(inwardPip, node.firstPip)
+                    assertEquals(node.x, node.inwardHalfX, 1e-3f)
+                    assertEquals(node.y, node.inwardHalfY, 1e-3f)
                 }
+
+                if (node.dir.dx != 0 && (prevNode.branch == LayoutBranch.CENTER || prevNode.dir == node.dir)) {
+                    assertEquals("Fila desalineada seed=${state.seed}", prevNode.y, node.y, 1e-3f)
+                    val edgeGap = abs(node.x - prevNode.x) - (prevNode.w + node.w) / 2f
+                    assertEquals("Separación exacta seed=${state.seed}", BoardLayout.DEFAULT_GAP, edgeGap, 1e-3f)
+                }
+
+                prevNode = node
+                prevPip = outwardPip
             }
         }
     }

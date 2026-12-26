@@ -105,14 +105,14 @@ export function computeBoardLayout(
   const gap = options.gap ?? BOARD_TILE_GAP;
   const S = tileShort;
   const L = tileShort * 2;
+  const firstRowLen = isPortraitFlow ? 1 : 2;
+  const rowLen = isPortraitFlow ? 3 : 5;
 
   let initialIdx = board.findIndex((t) => t.side === 'initial');
   if (initialIdx === -1) initialIdx = Math.floor(board.length / 2);
 
   const centerTile = board[initialIdx];
-  // Ordered outward from the initial tile toward the open left end
   const leftBranch = board.slice(0, initialIdx).reverse();
-  // Ordered outward from the initial tile toward the open right end
   const rightBranch = board.slice(initialIdx + 1);
 
   const maxMoveIndex = board.reduce(
@@ -128,20 +128,26 @@ export function computeBoardLayout(
 
   const nodes: PositionedNode[] = [];
 
-  // Place center (initial) tile horizontally at (0, 0):
-  // Left half center is (-S/2, 0) with leftPip; Right half center is (+S/2, 0) with rightPip.
+  // Center double stands vertical; non-double opening tile lies horizontal.
+  const centerIsDouble = centerTile.tile.isDouble;
+  const centerOrientation: 'vertical' | 'horizontal' = centerIsDouble
+    ? 'vertical'
+    : 'horizontal';
+  const centerW = centerOrientation === 'horizontal' ? L : S;
+  const centerH = centerOrientation === 'horizontal' ? S : L;
+
   nodes.push({
     placed: centerTile,
     x: 0,
     y: 0,
-    w: L,
-    h: S,
-    orientation: 'horizontal',
+    w: centerW,
+    h: centerH,
+    orientation: centerOrientation,
     firstPip: centerTile.leftPip,
     secondPip: centerTile.rightPip,
-    inwardHalfX: -S / 2,
+    inwardHalfX: centerIsDouble ? 0 : -S / 2,
     inwardHalfY: 0,
-    outwardHalfX: S / 2,
+    outwardHalfX: centerIsDouble ? 0 : S / 2,
     outwardHalfY: 0,
     dir: 'E',
     branch: 'center',
@@ -152,38 +158,56 @@ export function computeBoardLayout(
     isLatest: centerTile.moveIndex === maxMoveIndex,
   });
 
+  const maxRowHalfHeight = (
+    items: PlacedTile[],
+    from: number,
+    toExclusive: number
+  ): number => {
+    const limit = Math.min(items.length, toExclusive);
+    for (let i = from; i < limit; i++) {
+      if (items[i].tile.isDouble) return S;
+    }
+    return S / 2;
+  };
+
+  const row0HalfH = Math.max(
+    centerH / 2,
+    maxRowHalfHeight(leftBranch, 0, firstRowLen),
+    maxRowHalfHeight(rightBranch, 0, firstRowLen)
+  );
+
   const placeBranch = (items: PlacedTile[], branch: 'left' | 'right') => {
-    // Anchor at the corresponding half of the center tile
-    let prevOutX = branch === 'left' ? -S / 2 : S / 2;
-    let prevOutY = 0;
+    if (items.length === 0) return;
 
-    items.forEach((item, idx) => {
-      const dir = getSerpentineStepDir(idx, branch, isPortraitFlow);
+    const dyTurn = branch === 'left' ? -1 : 1;
+    const initDx = branch === 'left' ? -1 : 1;
+
+    let prevEdgeX = initDx * (centerW / 2);
+    let rowY = 0;
+    let prevRowHalfH = row0HalfH;
+    let prevDx = initDx;
+
+    const addTileNode = (
+      idx: number,
+      item: PlacedTile,
+      dir: Dir,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      orientation: 'vertical' | 'horizontal'
+    ) => {
       const { dx, dy } = dirDelta(dir);
+      const isDouble = item.tile.isDouble;
+      const halfOff = S / 2;
+      const inX = isDouble ? x : x - dx * halfOff;
+      const inY = isDouble ? y : y - dy * halfOff;
+      const outX = isDouble ? x : x + dx * halfOff;
+      const outY = isDouble ? y : y + dy * halfOff;
 
-      // Inward half attaches directly to the side of (prevOutX, prevOutY) in direction `dir`
-      const inX = prevOutX + dx * (S + gap);
-      const inY = prevOutY + dy * (S + gap);
-
-      // Outward half extends one square `S` further in direction `dir`
-      const outX = inX + dx * S;
-      const outY = inY + dy * S;
-
-      const x = (inX + outX) / 2;
-      const y = (inY + outY) / 2;
-      const orientation: 'vertical' | 'horizontal' =
-        dx !== 0 ? 'horizontal' : 'vertical';
-      const w = orientation === 'horizontal' ? L : S;
-      const h = orientation === 'horizontal' ? S : L;
-
-      // In dominoRules.ts:
-      // - For 'left' branch: item.rightPip is the inward pip (touching previous tile), item.leftPip is the outward pip.
-      // - For 'right' branch: item.leftPip is the inward pip (touching previous tile), item.rightPip is the outward pip.
       const inwardPip: Pip = branch === 'left' ? item.rightPip : item.leftPip;
       const outwardPip: Pip = branch === 'left' ? item.leftPip : item.rightPip;
 
-      // DominoTileView renders `firstPip` on the left (horizontal) or top (vertical),
-      // and `secondPip` on the right (horizontal) or bottom (vertical).
       let firstPip: Pip;
       let secondPip: Pip;
       if (dir === 'E' || dir === 'S') {
@@ -215,19 +239,83 @@ export function computeBoardLayout(
         isRightEnd: branch === 'right' && idx === items.length - 1,
         isLatest: item.moveIndex === maxMoveIndex,
       });
+    };
 
-      prevOutX = outX;
-      prevOutY = outY;
-    });
+    let idx = 0;
+    while (idx < items.length && idx < firstRowLen) {
+      const item = items[idx];
+      const dir = getSerpentineStepDir(idx, branch, isPortraitFlow);
+      const { dx } = dirDelta(dir);
+      const orientation: 'vertical' | 'horizontal' = item.tile.isDouble
+        ? 'vertical'
+        : 'horizontal';
+      const w = orientation === 'horizontal' ? L : S;
+      const h = orientation === 'horizontal' ? S : L;
+      const x = prevEdgeX + dx * (gap + w / 2);
+
+      addTileNode(idx, item, dir, x, rowY, w, h, orientation);
+      prevEdgeX = x + dx * (w / 2);
+      prevDx = dx;
+      idx++;
+    }
+
+    while (idx < items.length) {
+      const turnItem = items[idx];
+      const turnDir = getSerpentineStepDir(idx, branch, isPortraitFlow);
+      const turnOrientation: 'vertical' | 'horizontal' = turnItem.tile
+        .isDouble
+        ? 'horizontal'
+        : 'vertical';
+      const cw = turnOrientation === 'horizontal' ? L : S;
+      const ch = turnOrientation === 'horizontal' ? S : L;
+
+      const cx = prevEdgeX - prevDx * (cw / 2);
+      const prevRowOuterY = rowY + dyTurn * prevRowHalfH;
+      const cy = prevRowOuterY + dyTurn * (gap + ch / 2);
+
+      addTileNode(idx, turnItem, turnDir, cx, cy, cw, ch, turnOrientation);
+      idx++;
+      if (idx >= items.length) break;
+
+      const rowEnd = Math.min(items.length, idx + rowLen);
+      const nextDx = dirDelta(
+        getSerpentineStepDir(idx, branch, isPortraitFlow)
+      ).dx;
+      const nextRowHalfH = maxRowHalfHeight(items, idx, rowEnd);
+
+      const flushY = cy + dyTurn * (ch / 2 - S / 2);
+      const minSafeY = prevRowOuterY + dyTurn * (gap + nextRowHalfH);
+      rowY = dyTurn < 0 ? Math.min(flushY, minSafeY) : Math.max(flushY, minSafeY);
+
+      prevEdgeX = cx + nextDx * (cw / 2);
+      while (idx < rowEnd) {
+        const item = items[idx];
+        const dir = getSerpentineStepDir(idx, branch, isPortraitFlow);
+        const { dx } = dirDelta(dir);
+        const orientation: 'vertical' | 'horizontal' = item.tile.isDouble
+          ? 'vertical'
+          : 'horizontal';
+        const w = orientation === 'horizontal' ? L : S;
+        const h = orientation === 'horizontal' ? S : L;
+        const x = prevEdgeX + dx * (gap + w / 2);
+
+        addTileNode(idx, item, dir, x, rowY, w, h, orientation);
+        prevEdgeX = x + dx * (w / 2);
+        idx++;
+      }
+
+      prevDx = nextDx;
+      prevRowHalfH = nextRowHalfH;
+    }
   };
 
   placeBranch(leftBranch, 'left');
   placeBranch(rightBranch, 'right');
 
-  let minX = -L / 2;
-  let maxX = L / 2;
-  let minY = -S / 2;
-  let maxY = S / 2;
+  let minX = -centerW / 2;
+  let maxX = centerW / 2;
+  let minY = -centerH / 2;
+  let maxY = centerH / 2;
 
   const pad = 10;
   for (const n of nodes) {

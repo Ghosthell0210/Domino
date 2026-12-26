@@ -12,7 +12,7 @@ on:
 
 jobs:
   build-debug-apk:
-    name: Pruebas (118) y Debug APK
+    name: Pruebas (122) y Debug APK
     runs-on: ubuntu-latest
 
     steps:

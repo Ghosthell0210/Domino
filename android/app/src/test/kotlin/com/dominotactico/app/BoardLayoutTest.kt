@@ -11,7 +11,6 @@ import com.dominotactico.app.model.Seat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.max
@@ -100,49 +99,69 @@ class BoardLayoutTest {
         }
     }
 
-    private data class HalfAnchor(val x: Float, val y: Float, val pip: Int)
 
-    private fun halvesOf(node: PositionedNode, tileShort: Float): Pair<HalfAnchor, HalfAnchor> {
-        val off = tileShort / 2f
-        return if (node.isHorizontal) {
-            HalfAnchor(node.x - off, node.y, node.firstPip) to
-                HalfAnchor(node.x + off, node.y, node.secondPip)
-        } else {
-            HalfAnchor(node.x, node.y - off, node.firstPip) to
-                HalfAnchor(node.x, node.y + off, node.secondPip)
+    private fun assertDoubleOrientations(nodes: List<PositionedNode>) {
+        nodes.forEach { n ->
+            val expectedHorizontal = when (n.branch) {
+                LayoutBranch.CENTER -> !n.placed.tile.isDouble
+                LayoutBranch.LEFT, LayoutBranch.RIGHT ->
+                    if (n.placed.tile.isDouble) n.dir.dy != 0 else n.dir.dx != 0
+            }
+            assertEquals(
+                "Orientación incorrecta en ${n.branch} #${n.branchStepIndex} isDouble=${n.placed.tile.isDouble} dir=${n.dir}",
+                expectedHorizontal,
+                n.isHorizontal
+            )
         }
     }
 
     private fun assertChainConnectivity(nodes: List<PositionedNode>, tileShort: Float, gap: Float) {
+        assertDoubleOrientations(nodes)
+
         val center = nodes.find { it.branch == LayoutBranch.CENTER }
         assertNotNull("Debe existir la ficha central de salida", center)
-        val (centerFirst, centerSecond) = halvesOf(center!!, tileShort)
+        val c = center!!
+        val centerLeftPip = c.placed.leftPip
+        val centerRightPip = c.placed.rightPip
 
         for (branch in listOf(LayoutBranch.LEFT, LayoutBranch.RIGHT)) {
             val branchNodes = nodes
                 .filter { it.branch == branch }
                 .sortedBy { it.branchStepIndex }
-            var prev = if (branch == LayoutBranch.LEFT) centerFirst else centerSecond
-            val expectedDist = tileShort + gap
+            var prevNode: PositionedNode = c
+            var prevPip = if (branch == LayoutBranch.LEFT) centerLeftPip else centerRightPip
 
             for (node in branchNodes) {
-                val (h1, h2) = halvesOf(node, tileShort)
-                val d1 = abs(h1.x - prev.x) + abs(h1.y - prev.y)
-                val d2 = abs(h2.x - prev.x) + abs(h2.y - prev.y)
+                val inwardPip = if (branch == LayoutBranch.LEFT) node.placed.rightPip else node.placed.leftPip
+                val outwardPip = if (branch == LayoutBranch.LEFT) node.placed.leftPip else node.placed.rightPip
+                assertEquals("Pinta desalineada en $branch #${node.branchStepIndex}", prevPip, inwardPip)
 
-                when {
-                    abs(d1 - expectedDist) < 1e-3f -> {
-                        assertEquals("Pinta desalineada en $branch #${node.branchStepIndex}", prev.pip, h1.pip)
-                        prev = h2
-                    }
-
-                    abs(d2 - expectedDist) < 1e-3f -> {
-                        assertEquals("Pinta desalineada en $branch #${node.branchStepIndex}", prev.pip, h2.pip)
-                        prev = h1
-                    }
-
-                    else -> fail("Cadena rota en $branch #${node.branchStepIndex}: d1=$d1 d2=$d2 esperado=$expectedDist")
+                if (node.placed.tile.isDouble) {
+                    assertEquals(node.placed.leftPip, node.placed.rightPip)
+                    assertEquals(node.firstPip, node.secondPip)
+                    assertEquals(inwardPip, node.firstPip)
+                    assertEquals(node.x, node.inwardHalfX, 1e-3f)
+                    assertEquals(node.y, node.inwardHalfY, 1e-3f)
+                    assertEquals(node.x, node.outwardHalfX, 1e-3f)
+                    assertEquals(node.y, node.outwardHalfY, 1e-3f)
+                } else {
+                    val expectedFirst = if (node.dir == com.dominotactico.app.game.LayoutDir.E || node.dir == com.dominotactico.app.game.LayoutDir.S) inwardPip else outwardPip
+                    val expectedSecond = if (node.dir == com.dominotactico.app.game.LayoutDir.E || node.dir == com.dominotactico.app.game.LayoutDir.S) outwardPip else inwardPip
+                    assertEquals(expectedFirst, node.firstPip)
+                    assertEquals(expectedSecond, node.secondPip)
+                    val span = abs(node.outwardHalfX - node.inwardHalfX) + abs(node.outwardHalfY - node.inwardHalfY)
+                    assertEquals(tileShort, span, 1e-3f)
                 }
+
+                // Along straight horizontal runs, consecutive tiles must touch face-to-face at exact `gap`
+                if (node.dir.dx != 0 && (prevNode.branch == LayoutBranch.CENTER || prevNode.dir == node.dir)) {
+                    assertEquals("Fila horizontal desalineada en $branch #${node.branchStepIndex}", prevNode.y, node.y, 1e-3f)
+                    val edgeGap = abs(node.x - prevNode.x) - (prevNode.w + node.w) / 2f
+                    assertEquals("Separación horizontal exacta en $branch #${node.branchStepIndex}", gap, edgeGap, 1e-3f)
+                }
+
+                prevNode = node
+                prevPip = outwardPip
             }
         }
     }
@@ -190,6 +209,7 @@ class BoardLayoutTest {
 
     @Test
     fun singleCenterTileFlagsAndPlayOrder() {
+        // makeSyntheticChain starts with deck[0] = [0|0], which is a double -> must stand vertical
         val board = makeSyntheticChain(0, 0)
         val layout = BoardLayout.compute(board, true, 22f)!!
         assertEquals(1, layout.nodes.size)
@@ -199,9 +219,147 @@ class BoardLayoutTest {
         assertTrue(n.isLeftEnd)
         assertTrue(n.isRightEnd)
         assertTrue(n.isLatest)
-        assertTrue(n.isHorizontal)
+        assertTrue("El doble central debe ir vertical (atravesado)", !n.isHorizontal)
+        assertEquals(22f, n.w, 1e-4f)
+        assertEquals(44f, n.h, 1e-4f)
+    }
+
+    @Test
+    fun singleNonDoubleCenterTileIsHorizontal() {
+        val tile = DominoTile("5-6", 5, 6)
+        val board = listOf(
+            PlacedTile(
+                tile = tile,
+                playedBy = Seat.SOUTH,
+                side = PlaySide.INITIAL,
+                leftPip = 5,
+                rightPip = 6,
+                moveIndex = 1
+            )
+        )
+        val layout = BoardLayout.compute(board, true, 22f)!!
+        val n = layout.nodes.single()
+        assertTrue("Una salida no-doble debe ir horizontal", n.isHorizontal)
         assertEquals(44f, n.w, 1e-4f)
         assertEquals(22f, n.h, 1e-4f)
+    }
+
+    private fun makeChainWithDoublesAt(
+        centerTile: DominoTile,
+        leftCount: Int,
+        rightCount: Int,
+        leftDoubleSteps: Set<Int>,
+        rightDoubleSteps: Set<Int>
+    ): List<PlacedTile> {
+        var currentLeft = centerTile.a
+        var currentRight = centerTile.b
+        var moveIndex = 1
+        val board = mutableListOf(
+            PlacedTile(
+                tile = centerTile,
+                playedBy = Seat.SOUTH,
+                side = PlaySide.INITIAL,
+                leftPip = currentLeft,
+                rightPip = currentRight,
+                moveIndex = moveIndex++
+            )
+        )
+
+        for (step in 0 until leftCount) {
+            val isDouble = leftDoubleSteps.contains(step)
+            val outward = if (isDouble) currentLeft else (currentLeft + 1) % 7
+            val t = DominoTile("L-$step-$outward-$currentLeft", min(outward, currentLeft), max(outward, currentLeft))
+            board.add(
+                0,
+                PlacedTile(
+                    tile = t,
+                    playedBy = Seat.EAST,
+                    side = PlaySide.LEFT,
+                    leftPip = outward,
+                    rightPip = currentLeft,
+                    moveIndex = moveIndex++
+                )
+            )
+            currentLeft = outward
+        }
+
+        for (step in 0 until rightCount) {
+            val isDouble = rightDoubleSteps.contains(step)
+            val outward = if (isDouble) currentRight else (currentRight + 2) % 7
+            val t = DominoTile("R-$step-$currentRight-$outward", min(outward, currentRight), max(outward, currentRight))
+            board.add(
+                PlacedTile(
+                    tile = t,
+                    playedBy = Seat.NORTH,
+                    side = PlaySide.RIGHT,
+                    leftPip = currentRight,
+                    rightPip = outward,
+                    moveIndex = moveIndex++
+                )
+            )
+            currentRight = outward
+        }
+
+        return board
+    }
+
+    @Test
+    fun doublesOnHorizontalRunsAreVerticalAndOnVerticalTurnsAreHorizontal() {
+        // Portrait: step 0 is horiz (W/E), step 1 is turn (N/S), steps 2..4 are horiz (E/W), step 5 is turn (N/S)
+        val board = makeChainWithDoublesAt(
+            centerTile = DominoTile("6-6", 6, 6),
+            leftCount = 8,
+            rightCount = 8,
+            leftDoubleSteps = setOf(0, 1, 3, 5, 7),
+            rightDoubleSteps = setOf(0, 1, 2, 5, 6)
+        )
+        for (portrait in listOf(true, false)) {
+            val layout = BoardLayout.compute(board, portrait, 20f, BoardLayout.DEFAULT_GAP)!!
+            assertNoOverlaps(layout.nodes, BoardLayout.DEFAULT_GAP)
+            assertChainConnectivity(layout.nodes, 20f, BoardLayout.DEFAULT_GAP)
+
+            val center = layout.nodes.first { it.branch == LayoutBranch.CENTER }
+            assertTrue("Centro [6|6] debe ser vertical", !center.isHorizontal)
+
+            layout.nodes.filter { it.branch != LayoutBranch.CENTER && it.placed.tile.isDouble }.forEach { n ->
+                if (n.dir.dx != 0) {
+                    assertTrue("Doble en tramo horizontal (${n.dir}) debe ser vertical", !n.isHorizontal)
+                } else {
+                    assertTrue("Doble en giro vertical (${n.dir}) debe ser horizontal", n.isHorizontal)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun allSevenDoublesOnSingleBranchZeroOverlapsAndPerpendicular() {
+        val doubleSteps = setOf(0, 1, 2, 4, 6, 9, 13)
+        for (portrait in listOf(true, false)) {
+            val leftBoard = makeChainWithDoublesAt(DominoTile("6-6", 6, 6), 27, 0, doubleSteps, emptySet())
+            val leftLayout = BoardLayout.compute(leftBoard, portrait, 20f, BoardLayout.DEFAULT_GAP)!!
+            assertNoOverlaps(leftLayout.nodes, BoardLayout.DEFAULT_GAP)
+            assertChainConnectivity(leftLayout.nodes, 20f, BoardLayout.DEFAULT_GAP)
+
+            val rightBoard = makeChainWithDoublesAt(DominoTile("5-6", 5, 6), 0, 27, emptySet(), doubleSteps)
+            val rightLayout = BoardLayout.compute(rightBoard, portrait, 20f, BoardLayout.DEFAULT_GAP)!!
+            assertNoOverlaps(rightLayout.nodes, BoardLayout.DEFAULT_GAP)
+            assertChainConnectivity(rightLayout.nodes, 20f, BoardLayout.DEFAULT_GAP)
+        }
+    }
+
+    @Test
+    fun rowZeroOppositeBranchDoubleDoesNotCollideWithWrappingRow() {
+        // Portrait firstRowLen=1: LEFT wraps East right over RIGHT step 0.
+        val board = makeChainWithDoublesAt(
+            centerTile = DominoTile("4-5", 4, 5),
+            leftCount = 6,
+            rightCount = 1,
+            leftDoubleSteps = setOf(2, 3, 4),
+            rightDoubleSteps = setOf(0)
+        )
+        val layout = BoardLayout.compute(board, true, 20f, BoardLayout.DEFAULT_GAP)!!
+        assertNoOverlaps(layout.nodes, BoardLayout.DEFAULT_GAP)
+        assertChainConnectivity(layout.nodes, 20f, BoardLayout.DEFAULT_GAP)
     }
 
     @Test

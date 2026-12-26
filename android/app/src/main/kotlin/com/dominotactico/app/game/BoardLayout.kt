@@ -50,9 +50,13 @@ data class BoardLayoutResult(
 
 /**
  * Pure non-self-intersecting Boustrophedon (serpentine S-curve) layout engine.
- * - Left branch snakes strictly North (y < 0).
- * - Right branch snakes strictly South (y > 0).
- * Mathematically guaranteed zero overlaps even when all 28 dominoes play on a single branch.
+ * - Doubles are placed perpendicular ("atravesados") to the chain direction:
+ *   center double is vertical, doubles on horizontal runs (E/W) are vertical,
+ *   and doubles on vertical turns (N/S) are horizontal.
+ * - Left branch snakes strictly North (y <= 0).
+ * - Right branch snakes strictly South (y >= 0).
+ * Row bands expand dynamically to contain perpendicular doubles, mathematically
+ * guaranteeing zero overlaps even when all 28 dominoes play on a single branch.
  */
 object BoardLayout {
 
@@ -90,6 +94,8 @@ object BoardLayout {
 
         val s = tileShort
         val l = tileShort * 2f
+        val firstRowLen = if (isPortraitFlow) 1 else 2
+        val rowLen = if (isPortraitFlow) 3 else 5
 
         var initialIdx = board.indexOfFirst { it.side == PlaySide.INITIAL }
         if (initialIdx == -1) initialIdx = board.size / 2
@@ -106,19 +112,26 @@ object BoardLayout {
 
         val nodes = ArrayList<PositionedNode>(board.size)
 
+        // Traditional domino rule: center double stands vertical so branches attach to its sides;
+        // a non-double opening tile (FREE_START) lies horizontal.
+        val centerIsDouble = centerTile.tile.isDouble
+        val centerIsHorizontal = !centerIsDouble
+        val centerW = if (centerIsHorizontal) l else s
+        val centerH = if (centerIsHorizontal) s else l
+
         nodes.add(
             PositionedNode(
                 placed = centerTile,
                 x = 0f,
                 y = 0f,
-                w = l,
-                h = s,
-                isHorizontal = true,
+                w = centerW,
+                h = centerH,
+                isHorizontal = centerIsHorizontal,
                 firstPip = centerTile.leftPip,
                 secondPip = centerTile.rightPip,
-                inwardHalfX = -s / 2f,
+                inwardHalfX = if (centerIsDouble) 0f else -s / 2f,
                 inwardHalfY = 0f,
-                outwardHalfX = s / 2f,
+                outwardHalfX = if (centerIsDouble) 0f else s / 2f,
                 outwardHalfY = 0f,
                 dir = LayoutDir.E,
                 branch = LayoutBranch.CENTER,
@@ -130,22 +143,54 @@ object BoardLayout {
             )
         )
 
+        // Shared row-0 half-height prevents cross-branch collisions when row 1 of one branch
+        // wraps over a perpendicular double sitting in row 0 of the center or opposite branch.
+        fun maxRowHalfHeight(items: List<PlacedTile>, from: Int, toExclusive: Int): Float {
+            var halfH = s / 2f
+            for (i in from until min(items.size, toExclusive)) {
+                if (items[i].tile.isDouble) {
+                    halfH = s
+                    break
+                }
+            }
+            return halfH
+        }
+
+        val row0HalfH = max(
+            centerH / 2f,
+            max(
+                maxRowHalfHeight(leftBranch, 0, firstRowLen),
+                maxRowHalfHeight(rightBranch, 0, firstRowLen)
+            )
+        )
+
         fun placeBranch(items: List<PlacedTile>, branch: LayoutBranch) {
-            var prevOutX = if (branch == LayoutBranch.LEFT) -s / 2f else s / 2f
-            var prevOutY = 0f
+            if (items.isEmpty()) return
 
-            items.forEachIndexed { idx, item ->
-                val dir = getSerpentineStepDir(idx, branch, isPortraitFlow)
-                val inX = prevOutX + dir.dx * (s + gap)
-                val inY = prevOutY + dir.dy * (s + gap)
-                val outX = inX + dir.dx * s
-                val outY = inY + dir.dy * s
+            val dyTurn = if (branch == LayoutBranch.LEFT) -1 else 1
+            val initDx = if (branch == LayoutBranch.LEFT) -1 else 1
 
-                val x = (inX + outX) / 2f
-                val y = (inY + outY) / 2f
-                val isHorizontal = dir.dx != 0
-                val w = if (isHorizontal) l else s
-                val h = if (isHorizontal) s else l
+            var prevEdgeX = initDx * (centerW / 2f)
+            var rowY = 0f
+            var prevRowHalfH = row0HalfH
+            var prevDx = initDx
+
+            fun addTileNode(
+                idx: Int,
+                item: PlacedTile,
+                dir: LayoutDir,
+                x: Float,
+                y: Float,
+                w: Float,
+                h: Float,
+                isHorizontal: Boolean
+            ) {
+                val isDouble = item.tile.isDouble
+                val halfOff = s / 2f
+                val inX = if (isDouble) x else x - dir.dx * halfOff
+                val inY = if (isDouble) y else y - dir.dy * halfOff
+                val outX = if (isDouble) x else x + dir.dx * halfOff
+                val outY = if (isDouble) y else y + dir.dy * halfOff
 
                 val inwardPip = if (branch == LayoutBranch.LEFT) item.rightPip else item.leftPip
                 val outwardPip = if (branch == LayoutBranch.LEFT) item.leftPip else item.rightPip
@@ -183,19 +228,76 @@ object BoardLayout {
                         isLatest = item.moveIndex == maxMoveIndex
                     )
                 )
+            }
 
-                prevOutX = outX
-                prevOutY = outY
+            // Row 0 starting from the center tile edge
+            var idx = 0
+            while (idx < items.size && idx < firstRowLen) {
+                val item = items[idx]
+                val dir = getSerpentineStepDir(idx, branch, isPortraitFlow)
+                val isHorizontal = !item.tile.isDouble
+                val w = if (isHorizontal) l else s
+                val h = if (isHorizontal) s else l
+                val x = prevEdgeX + dir.dx * (gap + w / 2f)
+
+                addTileNode(idx, item, dir, x, rowY, w, h, isHorizontal)
+                prevEdgeX = x + dir.dx * (w / 2f)
+                prevDx = dir.dx
+                idx++
+            }
+
+            // Subsequent cycles: one vertical turn connector followed by a reversed horizontal row
+            while (idx < items.size) {
+                val turnItem = items[idx]
+                val turnDir = getSerpentineStepDir(idx, branch, isPortraitFlow)
+                val turnIsHorizontal = turnItem.tile.isDouble
+                val cw = if (turnIsHorizontal) l else s
+                val ch = if (turnIsHorizontal) s else l
+
+                val cx = prevEdgeX - prevDx * (cw / 2f)
+                val prevRowOuterY = rowY + dyTurn * prevRowHalfH
+                val cy = prevRowOuterY + dyTurn * (gap + ch / 2f)
+
+                addTileNode(idx, turnItem, turnDir, cx, cy, cw, ch, turnIsHorizontal)
+                idx++
+                if (idx >= items.size) break
+
+                val rowEnd = min(items.size, idx + rowLen)
+                val nextDx = getSerpentineStepDir(idx, branch, isPortraitFlow).dx
+                val nextRowHalfH = maxRowHalfHeight(items, idx, rowEnd)
+
+                // Align flush with connector's outer square when safe, or push outward just enough
+                // so perpendicular doubles in the new row still clear the previous row by `gap`.
+                val flushY = cy + dyTurn * (ch / 2f - s / 2f)
+                val minSafeY = prevRowOuterY + dyTurn * (gap + nextRowHalfH)
+                rowY = if (dyTurn < 0) min(flushY, minSafeY) else max(flushY, minSafeY)
+
+                prevEdgeX = cx + nextDx * (cw / 2f)
+                while (idx < rowEnd) {
+                    val item = items[idx]
+                    val dir = getSerpentineStepDir(idx, branch, isPortraitFlow)
+                    val isHorizontal = !item.tile.isDouble
+                    val w = if (isHorizontal) l else s
+                    val h = if (isHorizontal) s else l
+                    val x = prevEdgeX + dir.dx * (gap + w / 2f)
+
+                    addTileNode(idx, item, dir, x, rowY, w, h, isHorizontal)
+                    prevEdgeX = x + dir.dx * (w / 2f)
+                    idx++
+                }
+
+                prevDx = nextDx
+                prevRowHalfH = nextRowHalfH
             }
         }
 
         placeBranch(leftBranch, LayoutBranch.LEFT)
         placeBranch(rightBranch, LayoutBranch.RIGHT)
 
-        var minX = -l / 2f
-        var maxX = l / 2f
-        var minY = -s / 2f
-        var maxY = s / 2f
+        var minX = -centerW / 2f
+        var maxX = centerW / 2f
+        var minY = -centerH / 2f
+        var maxY = centerH / 2f
         val pad = 12f
 
         for (n in nodes) {
