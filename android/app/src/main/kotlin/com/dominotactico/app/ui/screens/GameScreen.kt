@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -547,8 +548,8 @@ private fun ToolbarIconButton(
     }
     Box(
         modifier = Modifier
-            .heightIn(min = 38.dp)
-            .widthIn(min = 34.dp)
+            .heightIn(min = 44.dp)
+            .widthIn(min = 44.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(bg)
             .border(
@@ -556,7 +557,7 @@ private fun ToolbarIconButton(
                 if (active) DominoColors.AmberAccent else DominoColors.WoodBorder,
                 RoundedCornerShape(8.dp)
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -579,8 +580,9 @@ private fun SettingSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(onClick = onToggle)
-            .padding(vertical = 2.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
