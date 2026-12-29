@@ -321,8 +321,8 @@ private fun SectionCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-             .background(Color(0xE61A100A))
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xE61A100A))
             .border(1.dp, DominoColors.WoodHighlight.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
