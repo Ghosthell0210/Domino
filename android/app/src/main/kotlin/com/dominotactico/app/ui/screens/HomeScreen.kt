@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dominotactico.app.model.*
@@ -107,7 +110,8 @@ fun HomeScreen(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(if (active) DominoColors.AmberAccent else Color.Transparent)
-                                    .clickable {
+                                    .semantics { selected = active }
+                                    .clickable(role = Role.RadioButton) {
                                         onUpdatePreferences { it.copy(mode = m) }
                                     }
                                     .padding(horizontal = 8.dp, vertical = 10.dp),
@@ -318,14 +322,14 @@ private fun SectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xD91A100A))
-            .border(1.dp, DominoColors.WoodBorder, RoundedCornerShape(14.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+             .background(Color(0xE61A100A))
+            .border(1.dp, DominoColors.WoodHighlight.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             text = title,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = DominoColors.AmberSoft
         )
@@ -359,10 +363,11 @@ private fun <T> SegmentedOptionRow(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 38.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(9.dp))
                         .background(if (active) DominoColors.EmeraldStrong else Color.Transparent)
-                        .clickable { onSelect(value) }
+                        .semantics { selected = active }
+                        .clickable(role = Role.RadioButton) { onSelect(value) }
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -389,16 +394,17 @@ private fun ChoiceChipButton(
 ) {
     Box(
         modifier = Modifier
-            .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .heightIn(min = 44.dp)
+            .semantics { selected = selected }
+            .clip(RoundedCornerShape(11.dp))
             .background(if (selected) DominoColors.AmberAccent else DominoColors.WoodDeep)
             .border(
                 1.dp,
                 if (selected) DominoColors.AmberAccent else DominoColors.WoodBorder,
                 RoundedCornerShape(9.dp)
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -420,16 +426,17 @@ private fun RuleToggleButton(
 ) {
     Box(
         modifier = modifier
-            .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .heightIn(min = 44.dp)
+            .semantics { selected = active }
+            .clip(RoundedCornerShape(11.dp))
             .background(if (active) Color(0x3310B981) else DominoColors.WoodDeep)
             .border(
                 1.dp,
                 if (active) DominoColors.EmeraldStrong else DominoColors.WoodBorder,
                 RoundedCornerShape(9.dp)
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
